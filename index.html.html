@@ -1,0 +1,1210 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ระบบแจ้งซ่อมอาคาร (Maintenance Request)</title>
+    <!-- โหลด Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- โหลด Font ภาษาไทย (Prompt & Noto Sans Thai) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <!-- โหลด Font Awesome สำหรับไอคอน -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Noto Sans Thai"', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            50: '#eef2ff',
+                            100: '#e0e7ff',
+                            500: '#6366f1',
+                            600: '#4f46e5',
+                            700: '#4338ca',
+                            800: '#3730a3',
+                            900: '#312e81',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            font-family: 'Noto Sans Thai', sans-serif;
+            background-color: #f1f5f9;
+            -webkit-tap-highlight-color: transparent;
+        }
+        /* ซ่อน Scrollbar สำหรับแถบ Tab บนมือถือ */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+        /* ลายเซ็น canvas */
+        #signatureCanvas {
+            touch-action: none;
+        }
+    </style>
+</head>
+<body class="text-slate-800 min-h-screen flex flex-col">
+
+    <!-- Header / Navbar -->
+    <header class="bg-gradient-to-r from-indigo-700 to-blue-600 text-white shadow-md sticky top-0 z-40">
+        <div class="max-w-5xl mx-auto px-4 py-3 flex items-center justify-between">
+            <div class="flex items-center space-x-3">
+                <div class="bg-white/20 p-2 rounded-xl backdrop-blur-sm">
+                    <i class="fa-solid fa-screwdriver-wrench text-xl"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight">ระบบแจ้งซ่อมอาคาร</h1>
+                    <p class="text-xs text-indigo-100 flex items-center gap-1.5" id="connectionStatusBadge">
+                        <span class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span>
+                        <span>โหมดทดสอบ (LocalStorage)</span>
+                    </p>
+                </div>
+            </div>
+            <button onclick="openSettingsModal()" class="p-2.5 bg-white/15 hover:bg-white/25 rounded-xl transition flex items-center gap-2 text-sm font-medium" title="ตั้งค่า Google Sheets">
+                <i class="fa-solid fa-gear"></i>
+                <span class="hidden sm:inline">ตั้งค่า Sheets</span>
+            </button>
+        </div>
+
+        <!-- Role Navigation Tabs -->
+        <nav class="bg-indigo-800/40 backdrop-blur-sm border-t border-white/10">
+            <div class="max-w-5xl mx-auto px-2 flex overflow-x-auto no-scrollbar gap-1 py-1.5">
+                <button onclick="switchTab('report')" id="tab-report" class="tab-btn flex-1 min-w-[95px] py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 bg-white text-indigo-700 shadow-sm">
+                    <i class="fa-solid fa-bullhorn"></i>
+                    <span>แจ้งซ่อม</span>
+                </button>
+                <button onclick="switchTab('admin')" id="tab-admin" class="tab-btn flex-1 min-w-[95px] py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 text-indigo-100 hover:bg-white/10">
+                    <i class="fa-solid fa-clipboard-check"></i>
+                    <span>แอดมิน</span>
+                    <span id="badge-admin" class="bg-rose-500 text-white text-[10px] px-1.5 py-0.5 rounded-full hidden">0</span>
+                </button>
+                <button onclick="switchTab('tech')" id="tab-tech" class="tab-btn flex-1 min-w-[95px] py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 text-indigo-100 hover:bg-white/10">
+                    <i class="fa-solid fa-helmet-safety"></i>
+                    <span>ช่างหน้างาน</span>
+                    <span id="badge-tech" class="bg-amber-500 text-white text-[10px] px-1.5 py-0.5 rounded-full hidden">0</span>
+                </button>
+                <button onclick="switchTab('accounting')" id="tab-accounting" class="tab-btn flex-1 min-w-[95px] py-2 px-3 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 text-indigo-100 hover:bg-white/10">
+                    <i class="fa-solid fa-file-invoice-dollar"></i>
+                    <span>บัญชี/การเงิน</span>
+                    <span id="badge-accounting" class="bg-emerald-500 text-white text-[10px] px-1.5 py-0.5 rounded-full hidden">0</span>
+                </button>
+            </div>
+        </nav>
+    </header>
+
+    <!-- Main Content Container -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 py-5 pb-16">
+
+        <!-- ========================================== -->
+        <!-- 1. VIEW: ผู้แจ้งซ่อม (Report)               -->
+        <!-- ========================================== -->
+        <section id="view-report" class="view-section">
+            <div class="max-w-lg mx-auto bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="bg-indigo-50 px-5 py-4 border-b border-indigo-100 flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                        <i class="fa-solid fa-qrcode"></i>
+                    </div>
+                    <div>
+                        <h2 class="font-bold text-indigo-900">แบบฟอร์มแจ้งซ่อม</h2>
+                        <p class="text-xs text-indigo-700/80">กรอกข้อมูลและแนบรูปถ่าย เจ้าหน้าที่จะรีบออกเลขเคสและประสานช่างให้ครับ</p>
+                    </div>
+                </div>
+
+                <!-- ฟอร์มแจ้งซ่อม -->
+                <form id="reportForm" class="p-5 space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">ชื่อผู้แจ้ง <span class="text-rose-500">*</span></label>
+                        <input type="text" id="repName" required placeholder="เช่น คุณสมศรี (ร้านกาแฟ) / แม่บ้าน" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">เลขล็อค / โซน / สถานที่ <span class="text-rose-500">*</span></label>
+                        <input type="text" id="repLocation" required placeholder="เช่น A-101, โซนอาหาร, ห้องน้ำหญิงชั้น 1" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm transition">
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">อาการที่พบ (สั้น ๆ) <span class="text-rose-500">*</span></label>
+                        <textarea id="repSymptom" required rows="3" placeholder="เช่น ท่อน้ำใต้อ่างรั่วซึม, หลอดไฟกระพริบ, แอร์ไม่เย็นมีน้ำหยด" class="w-full px-4 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 outline-none text-sm transition resize-none"></textarea>
+                    </div>
+
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">รูปถ่ายหน้างาน <span class="text-slate-400 font-normal">(แนะนำ)</span></label>
+                        <label class="mt-1 flex flex-col items-center justify-center w-full h-40 border-2 border-dashed border-indigo-200 rounded-xl cursor-pointer bg-indigo-50/50 hover:bg-indigo-50 transition relative overflow-hidden">
+                            <div id="repPhotoPlaceholder" class="flex flex-col items-center justify-center pt-5 pb-6 text-indigo-500">
+                                <i class="fa-solid fa-camera text-3xl mb-2"></i>
+                                <p class="text-xs font-medium">กดเพื่อถ่ายรูป หรือเลือกรูปจากเครื่อง</p>
+                                <p class="text-[10px] text-slate-400 mt-1">ระบบจะย่อขนาดรูปอัตโนมัติ</p>
+                            </div>
+                            <img id="repPhotoPreview" src="" alt="Preview" class="hidden w-full h-full object-cover">
+                            <input id="repPhotoInput" type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this, 'repPhotoPreview', 'repPhotoPlaceholder', (b64) => currentRepImage = b64)">
+                        </label>
+                    </div>
+
+                    <button type="submit" id="btnSubmitReport" class="w-full py-3.5 px-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl shadow-md shadow-indigo-200 transition flex items-center justify-center gap-2 text-sm active:scale-[0.98]">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        <span>ส่งใบแจ้งซ่อม</span>
+                    </button>
+                </form>
+
+                <!-- หน้ายืนยันหลังส่งสำเร็จ -->
+                <div id="reportSuccessBox" class="hidden p-8 text-center space-y-4">
+                    <div class="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto text-3xl">
+                        <i class="fa-solid fa-check"></i>
+                    </div>
+                    <h3 class="text-lg font-bold text-slate-800">ส่งข้อมูลแจ้งซ่อมเรียบร้อยแล้ว!</h3>
+                    <p class="text-sm text-slate-600">
+                        เจ้าหน้าที่อาคารจะทำการตรวจสอบข้อมูล ออกเลขเคส และประสานช่างผ่านกลุ่ม LINE ให้โดยเร็วที่สุดครับ
+                    </p>
+                    <div class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-xs text-slate-600 text-left space-y-1">
+                        <p><span class="font-semibold">สถานที่:</span> <span id="sucLocation">-</span></p>
+                        <p><span class="font-semibold">อาการ:</span> <span id="sucSymptom">-</span></p>
+                        <p><span class="font-semibold">สถานะ:</span> <span class="text-amber-600 font-semibold">รอแอดมินตรวจสอบ</span></p>
+                    </div>
+                    <button onclick="resetReportForm()" class="mt-4 px-6 py-2.5 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-semibold rounded-xl text-sm transition">
+                        แจ้งซ่อมรายการอื่นเพิ่ม
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 2. VIEW: แอดมิน / เจ้าหน้าที่อาคาร (Admin)   -->
+        <!-- ========================================== -->
+        <section id="view-admin" class="view-section hidden space-y-5">
+            <!-- Dashboard Summary -->
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-3" id="adminDashboardCards">
+                <!-- จะถูกสร้างด้วย JS -->
+            </div>
+
+            <!-- Filter Bar -->
+            <div class="flex flex-wrap items-center justify-between gap-3 bg-white p-3 rounded-xl shadow-sm border border-slate-200">
+                <h2 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
+                    <i class="fa-solid fa-list-check text-indigo-600"></i> รายการแจ้งซ่อมทั้งหมด
+                </h2>
+                <select id="adminFilterStatus" onchange="renderAdminView()" class="px-3 py-1.5 rounded-lg border border-slate-300 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50">
+                    <option value="ALL">ทุกสถานะ</option>
+                    <option value="PENDING">รอตรวจสอบ</option>
+                    <option value="ASSIGNED">กำลังซ่อม</option>
+                    <option value="WAITING_PART">รออนุมัติอะไหล่</option>
+                    <option value="WAITING_ACCOUNTING">รอบัญชีตรวจ</option>
+                    <option value="CLOSED">ปิดงานแล้ว</option>
+                </select>
+            </div>
+
+            <!-- List of Requests -->
+            <div id="adminListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <!-- Card รายการจะถูก Render ด้วย JS -->
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 3. VIEW: ช่างหน้างาน (Technician)           -->
+        <!-- ========================================== -->
+        <section id="view-tech" class="view-section hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                    <h2 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i class="fa-solid fa-toolbox text-amber-500"></i> พื้นที่ทำงานช่างหน้างาน
+                    </h2>
+                    <p class="text-xs text-slate-500">อัปโหลดรูปก่อน-หลัง ประเมินสาเหตุ และเบิกอะไหล่ (≤ 1,000 บาท/เคส)</p>
+                </div>
+                <select id="techFilterName" onchange="renderTechView()" class="px-3 py-2 rounded-lg border border-slate-300 text-xs sm:text-sm outline-none focus:ring-2 focus:ring-indigo-500 bg-slate-50">
+                    <option value="ALL">ดูทุกงานที่ได้รับมอบหมาย</option>
+                    <option value="ช่างสมชาย">ช่างสมชาย</option>
+                    <option value="ช่างวิชัย">ช่างวิชัย</option>
+                    <option value="ทีมไฟฟ้า">ทีมไฟฟ้า</option>
+                    <option value="ทีมประปา">ทีมประปา</option>
+                </select>
+            </div>
+
+            <div id="techListContainer" class="space-y-4">
+                <!-- รายการงานช่างจะถูก Render ด้วย JS -->
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- 4. VIEW: บัญชีและการเงิน (Accounting)       -->
+        <!-- ========================================== -->
+        <section id="view-accounting" class="view-section hidden space-y-4">
+            <div class="bg-white p-4 rounded-xl shadow-sm border border-slate-200">
+                <h2 class="font-bold text-slate-800 flex items-center gap-2">
+                    <i class="fa-solid fa-file-invoice-dollar text-emerald-600"></i> ตรวจสอบบิลและปิดงาน (บัญชี)
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">ตรวจสอบเลขเคส+เลขล็อคบนบิล รูปก่อน-หลัง และออกใบแจ้งหนี้กรณีผู้เช่าทำเสียหาย</p>
+            </div>
+
+            <div class="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs uppercase">
+                                <th class="py-3 px-4">เลขเคส / สถานที่</th>
+                                <th class="py-3 px-4">สาเหตุ</th>
+                                <th class="py-3 px-4 text-right">ยอดอะไหล่ (บาท)</th>
+                                <th class="py-3 px-4 text-center">สถานะ</th>
+                                <th class="py-3 px-4 text-center">จัดการ</th>
+                            </tr>
+                        </thead>
+                        <tbody id="accountingTableBody" class="divide-y divide-slate-100">
+                            <!-- แถวตารางจะถูก Render ด้วย JS -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ========================================== -->
+    <!-- MODAL: แอดมินรับเคส & จ่ายงาน               -->
+    <!-- ========================================== -->
+    <div id="adminAssignModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full shadow-2xl overflow-hidden animate-fade-in">
+            <div class="bg-indigo-600 text-white px-5 py-3.5 flex justify-between items-center">
+                <h3 class="font-bold text-base">ตรวจรับงาน & ออกเลขเคส</h3>
+                <button onclick="closeModal('adminAssignModal')" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-5 space-y-4">
+                <input type="hidden" id="assignTargetId">
+                <div class="bg-indigo-50 p-3 rounded-xl border border-indigo-100 text-sm">
+                    <p class="text-xs text-indigo-600 font-semibold">เลขเคสที่จะออกอัตโนมัติ:</p>
+                    <p id="assignPreviewCaseNo" class="text-xl font-bold text-indigo-900 tracking-wide">R-2026-XXX</p>
+                </div>
+                <div class="text-xs text-slate-600 space-y-1 bg-slate-50 p-3 rounded-xl">
+                    <p><strong>ผู้แจ้ง:</strong> <span id="assignInfoName"></span></p>
+                    <p><strong>สถานที่/ล็อค:</strong> <span id="assignInfoLoc"></span></p>
+                    <p><strong>อาการ:</strong> <span id="assignInfoSymp"></span></p>
+                </div>
+                <div>
+                    <label class="block text-sm font-semibold text-slate-700 mb-1">เลือกช่างผู้รับผิดชอบ</label>
+                    <select id="assignTechSelect" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-sm">
+                        <option value="ช่างสมชาย">ช่างสมชาย (ช่างทั่วไป)</option>
+                        <option value="ช่างวิชัย">ช่างวิชัย (แอร์/เครื่องเย็น)</option>
+                        <option value="ทีมไฟฟ้า">ทีมไฟฟ้า</option>
+                        <option value="ทีมประปา">ทีมประปา</option>
+                    </select>
+                </div>
+                <button onclick="confirmAssignCase()" class="w-full py-3 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold rounded-xl text-sm shadow transition">
+                    ยืนยันออกเลขเคส & จ่ายงาน
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: ช่างปฏิบัติงาน (อัปเดตหน้างาน)        -->
+    <!-- ========================================== -->
+    <div id="techWorkModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl max-w-lg w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-slate-800 text-white px-5 py-3.5 flex justify-between items-center shrink-0">
+                <div>
+                    <h3 class="font-bold text-sm sm:text-base" id="techModalTitle">จัดการงานซ่อม</h3>
+                    <p class="text-[11px] text-slate-300" id="techModalSubtitle">-</p>
+                </div>
+                <button onclick="closeModal('techWorkModal')" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-5 flex-1">
+                <input type="hidden" id="techTargetId">
+
+                <!-- 1. รูปก่อนซ่อม -->
+                <div class="space-y-2">
+                    <label class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center">1</span>
+                        รูปถ่าย "ก่อนซ่อม"
+                    </label>
+                    <label class="flex flex-col items-center justify-center h-32 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer bg-slate-50 hover:bg-slate-100 relative overflow-hidden">
+                        <div id="techBeforePh" class="text-center text-slate-500 text-xs">
+                            <i class="fa-solid fa-camera text-xl mb-1 block"></i> ถ่ายรูปก่อนซ่อม
+                        </div>
+                        <img id="techBeforePreview" class="hidden w-full h-full object-cover">
+                        <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this, 'techBeforePreview', 'techBeforePh', (b64) => techImages.before = b64)">
+                    </label>
+                </div>
+
+                <!-- 2. ประเมินสาเหตุ -->
+                <div class="space-y-2">
+                    <label class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-indigo-100 text-indigo-700 text-xs flex items-center justify-center">2</span>
+                        ประเมินสาเหตุความเสียหาย
+                    </label>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <label class="flex items-start gap-2.5 p-3 border rounded-xl cursor-pointer hover:bg-indigo-50 transition has-[:checked]:border-indigo-600 has-[:checked]:bg-indigo-50">
+                            <input type="radio" name="techCause" value="WEAR" class="mt-1 accent-indigo-600" checked>
+                            <div class="text-xs">
+                                <p class="font-bold text-slate-800">เสื่อมสภาพตามการใช้งาน</p>
+                                <p class="text-slate-500">บริษัท/อาคารรับผิดชอบ</p>
+                            </div>
+                        </label>
+                        <label class="flex items-start gap-2.5 p-3 border rounded-xl cursor-pointer hover:bg-rose-50 transition has-[:checked]:border-rose-600 has-[:checked]:bg-rose-50">
+                            <input type="radio" name="techCause" value="TENANT" class="mt-1 accent-rose-600">
+                            <div class="text-xs">
+                                <p class="font-bold text-rose-700">ผู้เช่าทำเสียหาย</p>
+                                <p class="text-slate-500">เรียกเก็บเงินผู้เช่า</p>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 3. เบิกซื้ออะไหล่ -->
+                <div class="space-y-2 bg-amber-50/70 p-3.5 rounded-xl border border-amber-200">
+                    <label class="text-sm font-bold text-amber-900 flex items-center gap-2">
+                        <span class="w-5 h-5 rounded-full bg-amber-200 text-amber-900 text-xs flex items-center justify-center">3</span>
+                        เบิกซื้ออะไหล่ (ถ้ามี)
+                    </label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <input type="text" id="techPartName" placeholder="รายการอะไหล่ เช่น ก๊อกน้ำ" class="col-span-2 px-3 py-2 rounded-lg border border-amber-300 text-xs outline-none bg-white">
+                        <input type="number" id="techPartCost" placeholder="ราคา (บาท)" min="0" oninput="checkBudgetLimit()" class="px-3 py-2 rounded-lg border border-amber-300 text-xs outline-none bg-white">
+                    </div>
+                    <div id="budgetAlertBox" class="hidden text-xs p-2 rounded-lg font-medium"></div>
+                    <p class="text-[11px] text-rose-700 font-bold bg-white/80 p-2 rounded border border-rose-200">
+                        <i class="fa-solid fa-triangle-exclamation"></i> สำคัญ: ต้องเขียน "เลขเคส + เลขล็อค" บนบิลเงินสดทุกครั้ง!
+                    </p>
+                    <button type="button" onclick="copyPartRequestLINE()" class="w-full py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                        <i class="fa-brands fa-line text-sm"></i> คัดลอกข้อความขออนุมัติอะไหล่ (ส่งเข้าแชตเคส)
+                    </button>
+                </div>
+
+                <!-- 4. รูปหลังซ่อม & บิล -->
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold text-slate-800">4. รูป "หลังซ่อม"</label>
+                        <label class="flex flex-col items-center justify-center h-28 border-2 border-dashed border-emerald-300 rounded-xl cursor-pointer bg-emerald-50/40 hover:bg-emerald-50 relative overflow-hidden">
+                            <div id="techAfterPh" class="text-center text-emerald-600 text-[11px] px-1">
+                                <i class="fa-solid fa-check-double text-lg mb-1 block"></i> ถ่ายรูปหลังซ่อม
+                            </div>
+                            <img id="techAfterPreview" class="hidden w-full h-full object-cover">
+                            <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this, 'techAfterPreview', 'techAfterPh', (b64) => techImages.after = b64)">
+                        </label>
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="text-xs font-bold text-slate-800">รูปบิลอะไหล่ (ถ้ามี)</label>
+                        <label class="flex flex-col items-center justify-center h-28 border-2 border-dashed border-slate-300 rounded-xl cursor-pointer bg-slate-50 hover:bg-slate-100 relative overflow-hidden">
+                            <div id="techBillPh" class="text-center text-slate-500 text-[11px] px-1">
+                                <i class="fa-solid fa-receipt text-lg mb-1 block"></i> แนบรูปบิลที่มีเลขเคส
+                            </div>
+                            <img id="techBillPreview" class="hidden w-full h-full object-cover">
+                            <input type="file" accept="image/*" class="hidden" onchange="handleImageUpload(this, 'techBillPreview', 'techBillPh', (b64) => techImages.bill = b64)">
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 5. ยืนยันการรับงานจากผู้เช่า -->
+                <div class="space-y-2 border-t pt-4">
+                    <label class="text-sm font-bold text-slate-800">5. การยืนยันรับงานจากผู้เช่า</label>
+                    <button type="button" onclick="copyTenantAckLINE()" class="w-full py-2 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition">
+                        <i class="fa-brands fa-line text-sm"></i> คัดลอกข้อความให้ผู้เช่าพิมพ์ "รับทราบ/เรียบร้อย"
+                    </button>
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 space-y-2">
+                        <label class="flex items-center gap-2 text-xs font-medium text-slate-700 cursor-pointer">
+                            <input type="checkbox" id="techTenantConfirmed" class="w-4 h-4 accent-indigo-600 rounded">
+                            <span>ผู้เช่ายืนยันรับงานแล้ว (พิมพ์ในแชต หรือเซ็นชื่อด้านล่าง)</span>
+                        </label>
+                        <div>
+                            <div class="flex justify-between items-center mb-1">
+                                <span class="text-[11px] text-slate-500">ลายเซ็นผู้เช่า (กรณีไม่มี LINE):</span>
+                                <button type="button" onclick="clearSignature()" class="text-[11px] text-rose-600 hover:underline">ล้างลายเซ็น</button>
+                            </div>
+                            <canvas id="signatureCanvas" class="w-full h-24 bg-white border border-slate-300 rounded-lg"></canvas>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t flex gap-2 shrink-0">
+                <button onclick="saveTechWork('ASSIGNED')" class="flex-1 py-2.5 bg-amber-500 hover:bg-amber-600 text-white rounded-xl text-xs sm:text-sm font-semibold transition">
+                    บันทึกความคืบหน้า
+                </button>
+                <button onclick="saveTechWork('WAITING_ACCOUNTING')" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs sm:text-sm font-semibold transition">
+                    ซ่อมเสร็จ (ส่งบัญชีตรวจ)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: บัญชีตรวจสอบหลักฐานและปิดงาน          -->
+    <!-- ========================================== -->
+    <div id="accountingModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-emerald-700 text-white px-5 py-3.5 flex justify-between items-center shrink-0">
+                <div>
+                    <h3 class="font-bold text-base">ตรวจสอบหลักฐานปิดเคส (บัญชี)</h3>
+                    <p class="text-xs text-emerald-100" id="accModalCaseHeader">-</p>
+                </div>
+                <button onclick="closeModal('accountingModal')" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+
+            <div class="p-5 overflow-y-auto space-y-5 flex-1">
+                <input type="hidden" id="accTargetId">
+
+                <!-- สรุปข้อมูล -->
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 p-3.5 rounded-xl border border-slate-200 text-xs">
+                    <div><span class="text-slate-400 block">เลขเคส</span><strong id="accCaseNo" class="text-slate-800 text-sm">-</strong></div>
+                    <div><span class="text-slate-400 block">เลขล็อค/โซน</span><strong id="accLoc" class="text-slate-800 text-sm">-</strong></div>
+                    <div><span class="text-slate-400 block">ผู้รับผิดชอบ</span><strong id="accTech" class="text-slate-800">-</strong></div>
+                    <div><span class="text-slate-400 block">ยอดอะไหล่</span><strong id="accCost" class="text-emerald-700 text-sm">-</strong></div>
+                </div>
+
+                <!-- สาเหตุ & การแจ้งหนี้ -->
+                <div id="accCauseBox" class="p-3.5 rounded-xl border text-sm">
+                    <!-- Dynamic -->
+                </div>
+
+                <!-- แกลลอรี่หลักฐาน รูปก่อน-หลัง-บิล -->
+                <div>
+                    <h4 class="font-bold text-xs text-slate-500 uppercase tracking-wider mb-2">หลักฐานประกอบการเบิกจ่าย</h4>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div class="border rounded-xl overflow-hidden bg-slate-50">
+                            <p class="text-[11px] font-bold text-center py-1 bg-slate-200 text-slate-700">รูปก่อนซ่อม</p>
+                            <img id="accImgBefore" class="w-full h-36 object-cover" src="https://placehold.co/300x200/e2e8f0/64748b?text=ไม่มีรูป">
+                        </div>
+                        <div class="border rounded-xl overflow-hidden bg-slate-50">
+                            <p class="text-[11px] font-bold text-center py-1 bg-emerald-100 text-emerald-800">รูปหลังซ่อม</p>
+                            <img id="accImgAfter" class="w-full h-36 object-cover" src="https://placehold.co/300x200/e2e8f0/64748b?text=ไม่มีรูป">
+                        </div>
+                        <div class="border rounded-xl overflow-hidden bg-slate-50">
+                            <p class="text-[11px] font-bold text-center py-1 bg-amber-100 text-amber-800">บิลอะไหล่</p>
+                            <img id="accImgBill" class="w-full h-36 object-cover" src="https://placehold.co/300x200/e2e8f0/64748b?text=ไม่มีบิล">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Checklist บัญชี -->
+                <div class="bg-slate-50 p-3.5 rounded-xl border border-slate-200 space-y-2">
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="accCheckBillCase" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span>ตรวจสอบแล้ว: บิลอะไหล่มีระบุ "เลขเคส + เลขล็อค" ถูกต้องชัดเจน (หรือไม่มีการเบิกอะไหล่)</span>
+                    </label>
+                    <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                        <input type="checkbox" id="accCheckImages" class="w-4 h-4 accent-emerald-600 rounded">
+                        <span>ตรวจสอบแล้ว: รูปถ่ายก่อน-หลังซ่อม ครบถ้วน</span>
+                    </label>
+                </div>
+
+                <!-- ส่วนออกใบแจ้งหนี้ (แสดงเมื่อผู้เช่าทำเสียหาย) -->
+                <div id="accInvoiceBox" class="hidden bg-rose-50 border border-rose-200 p-4 rounded-xl space-y-2">
+                    <div class="flex items-center justify-between">
+                        <h4 class="font-bold text-rose-800 text-sm flex items-center gap-2">
+                            <i class="fa-solid fa-file-invoice"></i> ออกใบแจ้งหนี้เรียกเก็บผู้เช่า
+                        </h4>
+                        <span class="text-xs bg-rose-200 text-rose-800 px-2 py-0.5 rounded-full font-bold">รอบบิลถัดไป</span>
+                    </div>
+                    <p class="text-xs text-rose-700">ระบบจะบันทึกสถานะ "ออกใบแจ้งหนี้แนบหลักฐานแล้ว" เพื่อนำไปรวมในรอบบิลเช่าถัดไป</p>
+                    <label class="flex items-center gap-2 text-xs font-bold text-rose-900 pt-1 cursor-pointer">
+                        <input type="checkbox" id="accIssueInvoice" class="w-4 h-4 accent-rose-600 rounded">
+                        <span>ยืนยันออกใบแจ้งหนี้เรียกเก็บยอด <span id="accInvoiceAmount">0</span> บาท</span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="p-4 bg-slate-50 border-t flex justify-end gap-2 shrink-0">
+                <button onclick="closeModal('accountingModal')" class="px-4 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded-xl text-sm font-semibold">ยกเลิก</button>
+                <button onclick="confirmCloseAccounting()" class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-sm font-semibold shadow flex items-center gap-2">
+                    <i class="fa-solid fa-check-circle"></i> ตรวจผ่านและปิดเคส
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- MODAL: ตั้งค่า Google Sheets (Settings)      -->
+    <!-- ========================================== -->
+    <div id="settingsModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden flex items-center justify-center p-3 sm:p-4">
+        <div class="bg-white rounded-2xl max-w-xl w-full max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="bg-slate-800 text-white px-5 py-3.5 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-base flex items-center gap-2">
+                    <i class="fa-solid fa-table text-emerald-400"></i> ตั้งค่าเชื่อมต่อ Google Sheets
+                </h3>
+                <button onclick="closeModal('settingsModal')" class="text-white/80 hover:text-white"><i class="fa-solid fa-xmark text-lg"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-sm">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">Google Apps Script Web App URL</label>
+                    <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 focus:ring-2 focus:ring-indigo-500 outline-none text-xs">
+                    <p class="text-[11px] text-slate-500 mt-1">หากเว้นว่างไว้ ระบบจะทำงานในโหมดทดสอบ (บันทึกลง LocalStorage ในเครื่องนี้)</p>
+                </div>
+
+                <div class="flex gap-2">
+                    <button onclick="saveGasUrl()" class="flex-1 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-xs transition">บันทึกการเชื่อมต่อ</button>
+                    <button onclick="resetSampleData()" class="px-4 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 rounded-xl font-semibold text-xs transition border border-rose-200">รีเซ็ตข้อมูลตัวอย่าง</button>
+                </div>
+
+                <hr class="border-slate-200">
+
+                <!-- คู่มือ & โค้ด Google Apps Script -->
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center">
+                        <h4 class="font-bold text-slate-800 text-xs sm:text-sm">โค้ดหลังบ้าน Google Apps Script (`Code.gs`)</h4>
+                        <button onclick="copyGasCode()" class="px-3 py-1 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-[11px] font-medium flex items-center gap-1">
+                            <i class="fa-regular fa-copy"></i> คัดลอกโค้ด
+                        </button>
+                    </div>
+                    <ol class="text-[11px] text-slate-600 list-decimal list-inside space-y-0.5 bg-indigo-50/70 p-2.5 rounded-lg">
+                        <li>สร้าง Google Sheet ใหม่ -> เมนู <strong>ส่วนขยาย (Extensions)</strong> -> <strong>Apps Script</strong></li>
+                        <li>ลบโค้ดเดิมออก แล้ววางโค้ดด้านล่างนี้ลงไป กดบันทึก</li>
+                        <li>กด <strong>Deploy</strong> -> <strong>New deployment</strong> -> เลือกประเภท <strong>Web app</strong></li>
+                        <li>Who has access เลือกเป็น <strong>Anyone (ทุกคน)</strong> -> กด Deploy แล้วคัดลอก URL มาวางด้านบน</li>
+                    </ol>
+                    <pre id="gasCodeBlock" class="bg-slate-900 text-emerald-300 p-3 rounded-xl text-[10px] overflow-x-auto leading-relaxed max-h-48"><code>function doPost(e) {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getActiveSheet();
+  var data = JSON.parse(e.postData.contents);
+  
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(["ID", "เลขเคส", "วันที่แจ้ง", "ผู้แจ้ง", "เลขล็อค/โซน", "อาการ", "สถานะ", "ช่าง", "สาเหตุ", "รายการอะไหล่", "ราคาอะไหล่", "ยืนยันผู้เช่า", "ออกใบแจ้งหนี้"]);
+  }
+  
+  if (data.action === "syncAll") {
+    var rows = sheet.getDataRange().getValues();
+    if (rows.length > 1) {
+      sheet.deleteRows(2, rows.length - 1);
+    }
+    data.items.forEach(function(item) {
+      sheet.appendRow([
+        item.id, item.caseNo || "-", item.createdAt, item.reporterName,
+        item.location, item.symptom, item.status, item.technician || "-",
+        item.cause || "-", item.partName || "-", item.partCost || 0,
+        item.tenantConfirmed ? "รับทราบแล้ว" : "รอ", item.invoiced ? "ออกใบแจ้งหนี้แล้ว" : "-"
+      ]);
+    });
+  }
+  return ContentService.createTextOutput(JSON.stringify({status: "ok"})).setMimeType(ContentService.MimeType.JSON);
+}</code></pre>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs sm:text-sm font-medium z-[100] hidden flex items-center gap-2 transition-all">
+        <i class="fa-solid fa-circle-check text-emerald-400"></i>
+        <span id="toastMsg">คัดลอกสำเร็จ</span>
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. STATE & INITIAL SAMPLE DATA
+        // ==========================================
+        const STORAGE_KEY = 'MAINTENANCE_APP_DATA_V1';
+        const GAS_URL_KEY = 'MAINTENANCE_GAS_URL';
+        
+        let items = [];
+        let currentRepImage = "";
+        let techImages = { before: "", after: "", bill: "" };
+        let sigCanvas, sigCtx, isDrawing = false, hasSigned = false;
+
+        // ข้อมูลตัวอย่าง 3 เคสในสถานะต่าง ๆ
+        const SAMPLE_DATA = [
+            {
+                id: "REQ-001",
+                caseNo: "",
+                createdAt: "19/12/2026 09:30",
+                reporterName: "คุณนิดา (ร้านเบเกอรี่)",
+                location: "A-104",
+                symptom: "ไฟเพดานกระพริบและดับไป 2 ดวง หน้าเคาน์เตอร์",
+                reportImage: "https://placehold.co/400x300/e0e7ff/3730a3?text=รูปไฟเสีย+A-104",
+                status: "PENDING", // รอแอดมินตรวจ
+                technician: "",
+                beforeImage: "",
+                afterImage: "",
+                billImage: "",
+                cause: "",
+                partName: "",
+                partCost: 0,
+                tenantConfirmed: false,
+                signature: "",
+                invoiced: false
+            },
+            {
+                id: "REQ-002",
+                caseNo: "R-2026-001",
+                createdAt: "19/12/2026 10:15",
+                reporterName: "แม่บ้านประจำชั้น 1",
+                location: "ห้องน้ำหญิง ชั้น 1",
+                symptom: "ก๊อกน้ำอ่างล้างมือปิดไม่สนิท น้ำไหลตลอดเวลา",
+                reportImage: "https://placehold.co/400x300/dbeafe/1e40af?text=รูปก๊อกน้ำรั่ว",
+                status: "ASSIGNED", // ช่างกำลังซ่อม
+                technician: "ช่างสมชาย",
+                beforeImage: "https://placehold.co/400x300/fef3c7/92400e?text=ก่อนซ่อม+ก๊อกน้ำ",
+                afterImage: "",
+                billImage: "",
+                cause: "WEAR",
+                partName: "ก๊อกน้ำสแตนเลส 1 ชิ้น",
+                partCost: 450,
+                tenantConfirmed: false,
+                signature: "",
+                invoiced: false
+            },
+            {
+                id: "REQ-003",
+                caseNo: "R-2026-002",
+                createdAt: "18/12/2026 15:40",
+                reporterName: "คุณเอก (ร้านก๋วยเตี๋ยว)",
+                location: "B-205",
+                symptom: "ประตูกระจกบานเลื่อนร้าวและตกรางจากการเข็นของชน",
+                reportImage: "https://placehold.co/400x300/fee2e2/991b1b?text=กระจกร้าว+B-205",
+                status: "WAITING_ACCOUNTING", // รอบัญชีตรวจ
+                technician: "ช่างวิชัย",
+                beforeImage: "https://placehold.co/400x300/fee2e2/991b1b?text=ก่อนซ่อม+ลูกล้อแตก",
+                afterImage: "https://placehold.co/400x300/d1fae5/065f46?text=หลังซ่อม+เปลี่ยนล้อแล้ว",
+                billImage: "https://placehold.co/400x300/fef9c3/854d0e?text=บิลเงินสด+R-2026-002+B-205",
+                cause: "TENANT",
+                partName: "ชุดลูกล้อบานเลื่อน + ซิลิโคน",
+                partCost: 850,
+                tenantConfirmed: true,
+                signature: "",
+                invoiced: false
+            }
+        ];
+
+        // โหลดข้อมูลเริ่มต้น
+        window.onload = function() {
+            const saved = localStorage.getItem(STORAGE_KEY);
+            if (saved) {
+                items = JSON.parse(saved);
+            } else {
+                items = JSON.parse(JSON.stringify(SAMPLE_DATA));
+                saveDataLocal();
+            }
+            updateConnectionBadge();
+            initSignatureCanvas();
+            refreshAllViews();
+        };
+
+        // ==========================================
+        // 2. DATA SYNC & HELPERS
+        // ==========================================
+        function saveDataLocal() {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
+            refreshAllViews();
+            syncToGoogleSheets();
+        }
+
+        function syncToGoogleSheets() {
+            const url = localStorage.getItem(GAS_URL_KEY);
+            if (!url) return;
+            fetch(url, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'syncAll', items: items })
+            }).catch(err => console.log('Sync error:', err));
+        }
+
+        function updateConnectionBadge() {
+            const url = localStorage.getItem(GAS_URL_KEY);
+            const badge = document.getElementById('connectionStatusBadge');
+            if (url) {
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span><span>เชื่อมต่อ Google Sheets แล้ว</span>`;
+            } else {
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-300 inline-block"></span><span>โหมดทดสอบ (LocalStorage)</span>`;
+            }
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').innerText = msg;
+            toast.classList.remove('hidden');
+            setTimeout(() => toast.classList.add('hidden'), 2600);
+        }
+
+        function copyText(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('คัดลอกข้อความลงคลิปบอร์ดแล้ว!');
+        }
+
+        // ย่อและแปลงรูปเป็น Base64
+        function handleImageUpload(input, previewId, placeholderId, callback) {
+            const file = input.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = function() {
+                    const canvas = document.createElement('canvas');
+                    const maxW = 800;
+                    let w = img.width, h = img.height;
+                    if (w > maxW) {
+                        h = Math.round((h * maxW) / w);
+                        w = maxW;
+                    }
+                    canvas.width = w;
+                    canvas.height = h;
+                    canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+                    const b64 = canvas.toDataURL('image/jpeg', 0.7);
+                    const previewEl = document.getElementById(previewId);
+                    previewEl.src = b64;
+                    previewEl.classList.remove('hidden');
+                    document.getElementById(placeholderId).classList.add('hidden');
+                    callback(b64);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // สร้างเลขเคสอัตโนมัติ R-2026-001
+        function generateNextCaseNo() {
+            const year = new Date().getFullYear();
+            let maxNum = 0;
+            items.forEach(item => {
+                if (item.caseNo && item.caseNo.startsWith(`R-${year}-`)) {
+                    const num = parseInt(item.caseNo.split('-')[2], 10);
+                    if (!isNaN(num) && num > maxNum) maxNum = num;
+                }
+            });
+            return `R-${year}-${String(maxNum + 1).padStart(3, '0')}`;
+        }
+
+        function getStatusInfo(status) {
+            const map = {
+                'PENDING': { label: 'รอตรวจสอบ', class: 'bg-rose-100 text-rose-700' },
+                'ASSIGNED': { label: 'กำลังซ่อม', class: 'bg-blue-100 text-blue-700' },
+                'WAITING_PART': { label: 'รออนุมัติอะไหล่', class: 'bg-amber-100 text-amber-800' },
+                'WAITING_ACCOUNTING': { label: 'รอบัญชีตรวจ', class: 'bg-purple-100 text-purple-700' },
+                'CLOSED': { label: 'ปิดงานแล้ว', class: 'bg-emerald-100 text-emerald-700' }
+            };
+            return map[status] || { label: status, class: 'bg-slate-100 text-slate-700' };
+        }
+
+        function formatNow() {
+            const d = new Date();
+            return d.toLocaleDateString('th-TH') + ' ' + d.toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' });
+        }
+
+        // ==========================================
+        // 3. NAVIGATION & MODAL CONTROLS
+        // ==========================================
+        function switchTab(tabName) {
+            document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`view-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.classList.remove('bg-white', 'text-indigo-700', 'shadow-sm');
+                btn.classList.add('text-indigo-100', 'hover:bg-white/10');
+            });
+            const activeBtn = document.getElementById(`tab-${tabName}`);
+            activeBtn.classList.remove('text-indigo-100', 'hover:bg-white/10');
+            activeBtn.classList.add('bg-white', 'text-indigo-700', 'shadow-sm');
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        function refreshAllViews() {
+            updateBadges();
+            renderAdminView();
+            renderTechView();
+            renderAccountingView();
+        }
+
+        function updateBadges() {
+            const pendingCount = items.filter(i => i.status === 'PENDING').length;
+            const techCount = items.filter(i => i.status === 'ASSIGNED' || i.status === 'WAITING_PART').length;
+            const accCount = items.filter(i => i.status === 'WAITING_ACCOUNTING').length;
+
+            const setBadge = (id, count) => {
+                const el = document.getElementById(id);
+                if (count > 0) { el.innerText = count; el.classList.remove('hidden'); }
+                else el.classList.add('hidden');
+            };
+            setBadge('badge-admin', pendingCount);
+            setBadge('badge-tech', techCount);
+            setBadge('badge-accounting', accCount);
+        }
+
+        // ==========================================
+        // 4. VIEW 1: REPORT FORM LOGIC
+        // ==========================================
+        document.getElementById('reportForm').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const newReq = {
+                id: 'REQ-' + Date.now().toString().slice(-4),
+                caseNo: '',
+                createdAt: formatNow(),
+                reporterName: document.getElementById('repName').value.trim(),
+                location: document.getElementById('repLocation').value.trim(),
+                symptom: document.getElementById('repSymptom').value.trim(),
+                reportImage: currentRepImage || "https://placehold.co/400x300/e2e8f0/64748b?text=ไม่มีรูปแนบ",
+                status: 'PENDING',
+                technician: '',
+                beforeImage: '',
+                afterImage: '',
+                billImage: '',
+                cause: '',
+                partName: '',
+                partCost: 0,
+                tenantConfirmed: false,
+                signature: '',
+                invoiced: false
+            };
+
+            items.unshift(newReq);
+            saveDataLocal();
+
+            document.getElementById('sucLocation').innerText = newReq.location;
+            document.getElementById('sucSymptom').innerText = newReq.symptom;
+            document.getElementById('reportForm').classList.add('hidden');
+            document.getElementById('reportSuccessBox').classList.remove('hidden');
+            showToast('ส่งข้อมูลแจ้งซ่อมเรียบร้อยแล้ว');
+        });
+
+        function resetReportForm() {
+            document.getElementById('reportForm').reset();
+            currentRepImage = "";
+            document.getElementById('repPhotoPreview').classList.add('hidden');
+            document.getElementById('repPhotoPlaceholder').classList.remove('hidden');
+            document.getElementById('reportSuccessBox').classList.add('hidden');
+            document.getElementById('reportForm').classList.remove('hidden');
+        }
+
+        // ==========================================
+        // 5. VIEW 2: ADMIN LOGIC
+        // ==========================================
+        function renderAdminView() {
+            // Dashboard cards
+            const counts = {
+                PENDING: items.filter(i => i.status === 'PENDING').length,
+                ASSIGNED: items.filter(i => i.status === 'ASSIGNED').length,
+                WAITING_PART: items.filter(i => i.status === 'WAITING_PART').length,
+                WAITING_ACCOUNTING: items.filter(i => i.status === 'WAITING_ACCOUNTING').length,
+                CLOSED: items.filter(i => i.status === 'CLOSED').length,
+            };
+            document.getElementById('adminDashboardCards').innerHTML = `
+                <div class="bg-white p-3 rounded-xl border border-rose-200 shadow-sm"><p class="text-[11px] text-rose-600 font-semibold">รอตรวจ</p><p class="text-2xl font-bold text-slate-800">${counts.PENDING}</p></div>
+                <div class="bg-white p-3 rounded-xl border border-blue-200 shadow-sm"><p class="text-[11px] text-blue-600 font-semibold">กำลังซ่อม</p><p class="text-2xl font-bold text-slate-800">${counts.ASSIGNED}</p></div>
+                <div class="bg-white p-3 rounded-xl border border-amber-200 shadow-sm"><p class="text-[11px] text-amber-600 font-semibold">รออนุมัติอะไหล่</p><p class="text-2xl font-bold text-slate-800">${counts.WAITING_PART}</p></div>
+                <div class="bg-white p-3 rounded-xl border border-purple-200 shadow-sm"><p class="text-[11px] text-purple-600 font-semibold">รอบัญชีตรวจ</p><p class="text-2xl font-bold text-slate-800">${counts.WAITING_ACCOUNTING}</p></div>
+                <div class="bg-white p-3 rounded-xl border border-emerald-200 shadow-sm col-span-2 sm:col-span-1"><p class="text-[11px] text-emerald-600 font-semibold">ปิดงานแล้ว</p><p class="text-2xl font-bold text-slate-800">${counts.CLOSED}</p></div>
+            `;
+
+            const filter = document.getElementById('adminFilterStatus').value;
+            const filtered = filter === 'ALL' ? items : items.filter(i => i.status === filter);
+            const container = document.getElementById('adminListContainer');
+
+            if (filtered.length === 0) {
+                container.innerHTML = `<div class="col-span-full text-center py-10 text-slate-400 bg-white rounded-xl border border-dashed border-slate-300">ไม่มีรายการในสถานะนี้</div>`;
+                return;
+            }
+
+            container.innerHTML = filtered.map(item => {
+                const st = getStatusInfo(item.status);
+                return `
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200 flex flex-col justify-between gap-3">
+                    <div class="flex gap-3">
+                        <img src="${item.reportImage}" class="w-20 h-20 rounded-xl object-cover shrink-0 border border-slate-100 bg-slate-100">
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-start justify-between gap-2">
+                                <span class="text-xs font-bold text-indigo-700">${item.caseNo || 'ยังไม่ระบุเลขเคส'}</span>
+                                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0 ${st.class}">${st.label}</span>
+                            </div>
+                            <h3 class="font-bold text-slate-800 text-sm truncate mt-0.5">${item.location}</h3>
+                            <p class="text-xs text-slate-600 line-clamp-2 mt-0.5">${item.symptom}</p>
+                            <p class="text-[11px] text-slate-400 mt-1"><i class="fa-regular fa-user"></i> ${item.reporterName} • ${item.createdAt}</p>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2 pt-2 border-t border-slate-100">
+                        ${item.status === 'PENDING' ? `
+                            <button onclick="openAssignModal('${item.id}')" class="flex-1 py-2 px-3 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold transition">
+                                <i class="fa-solid fa-hashtag mr-1"></i> ตรวจรับ & ออกเลขเคส
+                            </button>
+                        ` : `
+                            <span class="text-xs text-slate-600 flex items-center gap-1 mr-auto"><i class="fa-solid fa-wrench text-indigo-500"></i> ${item.technician}</span>
+                            <button onclick="copyAdminLineTag('${item.id}')" class="py-1.5 px-3 bg-[#06C755] hover:bg-[#05b34c] text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+                                <i class="fa-brands fa-line"></i> คัดลอกแท็กช่างใน LINE
+                            </button>
+                        `}
+                    </div>
+                </div>`;
+            }).join('');
+        }
+
+        function openAssignModal(id) {
+            const item = items.find(i => i.id === id);
+            document.getElementById('assignTargetId').value = id;
+            document.getElementById('assignPreviewCaseNo').innerText = generateNextCaseNo();
+            document.getElementById('assignInfoName').innerText = item.reporterName;
+            document.getElementById('assignInfoLoc').innerText = item.location;
+            document.getElementById('assignInfoSymp').innerText = item.symptom;
+            document.getElementById('adminAssignModal').classList.remove('hidden');
+        }
+
+        function confirmAssignCase() {
+            const id = document.getElementById('assignTargetId').value;
+            const tech = document.getElementById('assignTechSelect').value;
+            const item = items.find(i => i.id === id);
+            item.caseNo = generateNextCaseNo();
+            item.technician = tech;
+            item.status = 'ASSIGNED';
+            saveDataLocal();
+            closeModal('adminAssignModal');
+            showToast(`ออกเลขเคส ${item.caseNo} และจ่ายงานให้ ${tech} แล้ว`);
+        }
+
+        function copyAdminLineTag(id) {
+            const item = items.find(i => i.id === id);
+            const msg = `🔧 [จ่ายงานแจ้งซ่อม]\nเลขเคส: ${item.caseNo}\n@${item.technician}\n📍 สถานที่/ล็อค: ${item.location}\n⚠️ อาการ: ${item.symptom}\n\n👉 กรุณาถ่ายรูป "ก่อนซ่อม" และประเมินสาเหตุ (เสื่อมสภาพ/ผู้เช่าทำเสียหาย) ส่งในแชตเคสด้วยครับ`;
+            copyText(msg);
+        }
+
+        // ==========================================
+        // 6. VIEW 3: TECHNICIAN LOGIC
+        // ==========================================
+        function renderTechView() {
+            const techFilter = document.getElementById('techFilterName').value;
+            let list = items.filter(i => i.status === 'ASSIGNED' || i.status === 'WAITING_PART');
+            if (techFilter !== 'ALL') list = list.filter(i => i.technician === techFilter);
+
+            const container = document.getElementById('techListContainer');
+            if (list.length === 0) {
+                container.innerHTML = `<div class="text-center py-10 text-slate-400 bg-white rounded-xl border border-dashed border-slate-300">ไม่มีงานค้างสำหรับช่างในขณะนี้</div>`;
+                return;
+            }
+
+            container.innerHTML = list.map(item => `
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div class="flex gap-3">
+                        <img src="${item.reportImage}" class="w-16 h-16 rounded-xl object-cover shrink-0 border">
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <span class="font-bold text-indigo-700 text-sm">${item.caseNo}</span>
+                                <span class="text-[10px] bg-blue-100 text-blue-700 px-2 py-0.5 rounded-full font-bold">${item.technician}</span>
+                            </div>
+                            <p class="font-bold text-slate-800 text-sm">${item.location}</p>
+                            <p class="text-xs text-slate-600">${item.symptom}</p>
+                        </div>
+                    </div>
+                    <button onclick="openTechModal('${item.id}')" class="py-2.5 px-4 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-semibold shrink-0 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-pen-to-square"></i> อัปเดตงานซ่อม / ส่งงาน
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function openTechModal(id) {
+            const item = items.find(i => i.id === id);
+            document.getElementById('techTargetId').value = id;
+            document.getElementById('techModalTitle').innerText = `เคส ${item.caseNo} (${item.location})`;
+            document.getElementById('techModalSubtitle').innerText = item.symptom;
+
+            techImages = { before: item.beforeImage || '', after: item.afterImage || '', bill: item.billImage || '' };
+            const setPreview = (imgId, phId, src) => {
+                if (src) { document.getElementById(imgId).src = src; document.getElementById(imgId).classList.remove('hidden'); document.getElementById(phId).classList.add('hidden'); }
+                else { document.getElementById(imgId).classList.add('hidden'); document.getElementById(phId).classList.remove('hidden'); }
+            };
+            setPreview('techBeforePreview', 'techBeforePh', techImages.before);
+            setPreview('techAfterPreview', 'techAfterPh', techImages.after);
+            setPreview('techBillPreview', 'techBillPh', techImages.bill);
+
+            document.querySelector(`input[name="techCause"][value="${item.cause || 'WEAR'}"]`).checked = true;
+            document.getElementById('techPartName').value = item.partName || '';
+            document.getElementById('techPartCost').value = item.partCost || '';
+            document.getElementById('techTenantConfirmed').checked = item.tenantConfirmed || false;
+            checkBudgetLimit();
+            clearSignature();
+            document.getElementById('techWorkModal').classList.remove('hidden');
+            setTimeout(resizeSignatureCanvas, 100);
+        }
+
+        function checkBudgetLimit() {
+            const cost = parseFloat(document.getElementById('techPartCost').value) || 0;
+            const box = document.getElementById('budgetAlertBox');
+            if (cost === 0) { box.classList.add('hidden'); return; }
+            box.classList.remove('hidden');
+            if (cost <= 1000) {
+                box.className = 'text-xs p-2 rounded-lg font-medium bg-emerald-100 text-emerald-800 border border-emerald-200';
+                box.innerHTML = `<i class="fa-solid fa-check-circle"></i> อยู่ในวงเงินสำรองจ่าย ≤ 1,000 บาท/เคส`;
+            } else {
+                box.className = 'text-xs p-2 rounded-lg font-medium bg-rose-100 text-rose-800 border border-rose-200';
+                box.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i> เกินวงเงินสำรองจ่าย 1,000 บาท กรุณารออนุมัติพิเศษก่อนซื้อ`;
+            }
+        }
+
+        function copyPartRequestLINE() {
+            const item = items.find(i => i.id === document.getElementById('techTargetId').value);
+            const pName = document.getElementById('techPartName').value || 'ไม่ระบุ';
+            const pCost = document.getElementById('techPartCost').value || '0';
+            const msg = `🛒 [ขออนุมัติซื้ออะไหล่]\nเคส: ${item.caseNo} | ล็อค: ${item.location}\nรายการ: ${pName}\nราคาประมาณ: ${pCost} บาท\n(${Number(pCost) <= 1000 ? 'อยู่ในวงเงินสำรองจ่าย ≤ 1,000 บาท' : 'เกินวงเงินสำรองจ่าย'})`;
+            copyText(msg);
+        }
+
+        function copyTenantAckLINE() {
+            const item = items.find(i => i.id === document.getElementById('techTargetId').value);
+            const msg = `✅ แจ้งปิดงานซ่อม เคส ${item.caseNo} (${item.location})\nช่างดำเนินการซ่อมแซมเรียบร้อยแล้วครับ รบกวนผู้เช่าพิมพ์ "รับทราบ/เรียบร้อย" ในแชตนี้เพื่อยืนยันรับงานด้วยครับ ขอบคุณครับ`;
+            copyText(msg);
+        }
+
+        function saveTechWork(newStatus) {
+            const id = document.getElementById('techTargetId').value;
+            const item = items.find(i => i.id === id);
+            item.beforeImage = techImages.before;
+            item.afterImage = techImages.after;
+            item.billImage = techImages.bill;
+            item.cause = document.querySelector('input[name="techCause"]:checked').value;
+            item.partName = document.getElementById('techPartName').value.trim();
+            item.partCost = parseFloat(document.getElementById('techPartCost').value) || 0;
+            item.tenantConfirmed = document.getElementById('techTenantConfirmed').checked || hasSigned;
+            if (hasSigned) item.signature = sigCanvas.toDataURL();
+            item.status = newStatus;
+            saveDataLocal();
+            closeModal('techWorkModal');
+            showToast(newStatus === 'WAITING_ACCOUNTING' ? 'ส่งงานให้บัญชีตรวจสอบแล้ว!' : 'บันทึกความคืบหน้าเรียบร้อย');
+        }
+
+        // ลายเซ็น Canvas
+        function initSignatureCanvas() {
+            sigCanvas = document.getElementById('signatureCanvas');
+            sigCtx = sigCanvas.getContext('2d');
+            const getPos = (e) => {
+                const rect = sigCanvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: clientX - rect.left, y: clientY - rect.top };
+            };
+            const start = (e) => { isDrawing = true; hasSigned = true; const p = getPos(e); sigCtx.beginPath(); sigCtx.moveTo(p.x, p.y); e.preventDefault(); };
+            const move = (e) => { if (!isDrawing) return; const p = getPos(e); sigCtx.lineTo(p.x, p.y); sigCtx.stroke(); e.preventDefault(); };
+            const end = () => { isDrawing = false; };
+            sigCanvas.addEventListener('mousedown', start); sigCanvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+            sigCanvas.addEventListener('touchstart', start); sigCanvas.addEventListener('touchmove', move); sigCanvas.addEventListener('touchend', end);
+        }
+        function resizeSignatureCanvas() {
+            const rect = sigCanvas.getBoundingClientRect();
+            sigCanvas.width = rect.width || 300;
+            sigCanvas.height = rect.height || 96;
+            sigCtx.strokeStyle = '#1e293b';
+            sigCtx.lineWidth = 2;
+        }
+        function clearSignature() {
+            if (sigCtx) sigCtx.clearRect(0, 0, sigCanvas.width, sigCanvas.height);
+            hasSigned = false;
+        }
+
+        // ==========================================
+        // 7. VIEW 4: ACCOUNTING LOGIC
+        // ==========================================
+        function renderAccountingView() {
+            const list = items.filter(i => i.status === 'WAITING_ACCOUNTING' || i.status === 'CLOSED');
+            const tbody = document.getElementById('accountingTableBody');
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-8 text-slate-400 text-xs">ยังไม่มีเคสที่รอตรวจสอบบัญชี</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = list.map(item => {
+                const isTenant = item.cause === 'TENANT';
+                const st = getStatusInfo(item.status);
+                return `
+                <tr class="hover:bg-slate-50 transition">
+                    <td class="py-3 px-4">
+                        <p class="font-bold text-indigo-700 text-xs">${item.caseNo}</p>
+                        <p class="text-xs text-slate-600">${item.location}</p>
+                    </td>
+                    <td class="py-3 px-4">
+                        <span class="text-[11px] px-2 py-0.5 rounded-full font-semibold ${isTenant ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-700'}">
+                            ${isTenant ? 'ผู้เช่าทำเสียหาย' : 'เสื่อมสภาพ'}
+                        </span>
+                    </td>
+                    <td class="py-3 px-4 text-right font-semibold text-slate-800">${Number(item.partCost || 0).toLocaleString()}</td>
+                    <td class="py-3 px-4 text-center">
+                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${st.class}">${st.label}</span>
+                        ${item.invoiced ? `<p class="text-[10px] text-rose-600 font-bold mt-0.5">ออกใบแจ้งหนี้แล้ว</p>` : ''}
+                    </td>
+                    <td class="py-3 px-4 text-center">
+                        ${item.status === 'WAITING_ACCOUNTING' ? `
+                            <button onclick="openAccountingModal('${item.id}')" class="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-semibold">ตรวจหลักฐาน</button>
+                        ` : `<span class="text-xs text-emerald-600 font-semibold"><i class="fa-solid fa-check"></i> เสร็จสิ้น</span>`}
+                    </td>
+                </tr>`;
+            }).join('');
+        }
+
+        function openAccountingModal(id) {
+            const item = items.find(i => i.id === id);
+            document.getElementById('accTargetId').value = id;
+            document.getElementById('accModalCaseHeader').innerText = `เคส ${item.caseNo} • ${item.location}`;
+            document.getElementById('accCaseNo').innerText = item.caseNo;
+            document.getElementById('accLoc').innerText = item.location;
+            document.getElementById('accTech').innerText = item.technician;
+            document.getElementById('accCost').innerText = Number(item.partCost || 0).toLocaleString() + ' บาท';
+
+            document.getElementById('accImgBefore').src = item.beforeImage || "https://placehold.co/300x200/e2e8f0/64748b?text=ไม่มีรูปก่อนซ่อม";
+            document.getElementById('accImgAfter').src = item.afterImage || "https://placehold.co/300x200/e2e8f0/64748b?text=ไม่มีรูปหลังซ่อม";
+            document.getElementById('accImgBill').src = item.billImage || "https://placehold.co/300x200/e2e8f0/64748b?text=ไม่มีบิล";
+
+            const causeBox = document.getElementById('accCauseBox');
+            const invBox = document.getElementById('accInvoiceBox');
+            if (item.cause === 'TENANT') {
+                causeBox.className = 'p-3.5 rounded-xl border bg-rose-50 border-rose-200 text-rose-800 text-xs font-semibold';
+                causeBox.innerHTML = `<i class="fa-solid fa-triangle-exclamation mr-1"></i> สาเหตุ: ผู้เช่าทำเสียหาย — ต้องออกใบแจ้งหนี้แนบหลักฐานเรียกเก็บในรอบบิลถัดไป`;
+                invBox.classList.remove('hidden');
+                document.getElementById('accInvoiceAmount').innerText = Number(item.partCost || 0).toLocaleString();
+                document.getElementById('accIssueInvoice').checked = true;
+            } else {
+                causeBox.className = 'p-3.5 rounded-xl border bg-indigo-50 border-indigo-200 text-indigo-800 text-xs font-semibold';
+                causeBox.innerHTML = `<i class="fa-solid fa-circle-info mr-1"></i> สาเหตุ: เสื่อมสภาพตามการใช้งาน — บริษัทรับผิดชอบค่าใช้จ่าย`;
+                invBox.classList.add('hidden');
+            }
+            document.getElementById('accCheckBillCase').checked = false;
+            document.getElementById('accCheckImages').checked = false;
+            document.getElementById('accountingModal').classList.remove('hidden');
+        }
+
+        function confirmCloseAccounting() {
+            const id = document.getElementById('accTargetId').value;
+            const item = items.find(i => i.id === id);
+            if (!document.getElementById('accCheckBillCase').checked || !document.getElementById('accCheckImages').checked) {
+                showToast('กรุณาติ๊กยืนยันการตรวจหลักฐานให้ครบทั้ง 2 ข้อ');
+                return;
+            }
+            if (item.cause === 'TENANT' && document.getElementById('accIssueInvoice').checked) {
+                item.invoiced = true;
+            }
+            item.status = 'CLOSED';
+            saveDataLocal();
+            closeModal('accountingModal');
+            showToast(`ปิดเคส ${item.caseNo} เรียบร้อยแล้ว!`);
+        }
+
+        // ==========================================
+        // 8. SETTINGS MODAL
+        // ==========================================
+        function openSettingsModal() {
+            document.getElementById('gasUrlInput').value = localStorage.getItem(GAS_URL_KEY) || '';
+            document.getElementById('settingsModal').classList.remove('hidden');
+        }
+        function saveGasUrl() {
+            const url = document.getElementById('gasUrlInput').value.trim();
+            if (url) localStorage.setItem(GAS_URL_KEY, url);
+            else localStorage.removeItem(GAS_URL_KEY);
+            updateConnectionBadge();
+            closeModal('settingsModal');
+            showToast(url ? 'บันทึก URL Google Sheets แล้ว' : 'เปลี่ยนกลับเป็นโหมดทดสอบแล้ว');
+        }
+        function resetSampleData() {
+            items = JSON.parse(JSON.stringify(SAMPLE_DATA));
+            saveDataLocal();
+            closeModal('settingsModal');
+            showToast('รีเซ็ตข้อมูลตัวอย่าง 3 เคสเรียบร้อย');
+        }
+        function copyGasCode() {
+            copyText(document.getElementById('gasCodeBlock').innerText);
+        }
+    </script>
+</body>
+</html>
